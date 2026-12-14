@@ -1,8 +1,8 @@
-\# Projet Terraform AWS - HEH
+# Projet Terraform AWS - HEH
 
 
 
-\## Présentation
+## Présentation
 
 
 
@@ -16,23 +16,23 @@ avec Terraform et GitHub Actions.
 
 
 
-\## Outils utilisés
+## Outils utilisés
 
 
 
-\- Terraform 1.17.1
+- Terraform 1.17.1
 
-\- AWS CLI 2.41.2
+- AWS CLI 2.41.2
 
-\- Git 2.56.1
+- Git 2.56.1
 
-\- GitHub
+- GitHub
 
-\- AWS Academy Learner Lab
+- AWS Academy Learner Lab
 
 
 
-\## Environnements
+## Environnements
 
 
 
@@ -40,15 +40,15 @@ Le projet comporte trois environnements :
 
 
 
-\- DEV
+- DEV
 
-\- STAGING
+- STAGING
 
-\- PROD
+- PROD
 
 
 
-\## Backend Terraform
+## Backend Terraform
 
 
 
@@ -59,13 +59,9 @@ situés dans la région us-east-1.
 
 
 | Environnement | Bucket |
-
 |---|---|
-
 | DEV | heh-ange-chedjou-tfstate-dev-2026 |
-
 | STAGING | heh-ange-chedjou-tfstate-staging-2026 |
-
 | PROD | heh-ange-chedjou-tfstate-prod-2026 |
 
 
@@ -76,7 +72,7 @@ Ils ont donc été adaptés conformément aux consignes.
 
 
 
-\## Sécurité S3
+## Sécurité S3
 
 
 
@@ -84,15 +80,15 @@ Les trois buckets disposent des protections suivantes :
 
 
 
-\- Versioning activé
+- Versioning activé
 
-\- Chiffrement AES256
+- Chiffrement AES256
 
-\- Blocage des quatre types d'accès publics
+- Blocage des quatre types d'accès publics
 
 
 
-\## Script d'amorçage
+## Script d'amorçage
 
 
 
@@ -100,7 +96,7 @@ Le script de création des buckets se trouve dans :
 
 
 
-scripts/create\_bucket.sh
+scripts/create_bucket.sh
 
 
 
@@ -110,7 +106,7 @@ Exécution depuis Git Bash :
 
 ```bash
 
-bash scripts/create\_bucket.sh
+bash scripts/create_bucket.sh
 
 ```
 
@@ -122,7 +118,7 @@ Terraform.
 
 
 
-\## Sécurité Git
+## Sécurité Git
 
 
 
@@ -130,29 +126,29 @@ Le fichier .gitignore exclut notamment :
 
 
 
-\- Les fichiers d'état Terraform
+- Les fichiers d'état Terraform
 
-\- Le répertoire .terraform
+- Le répertoire .terraform
 
-\- Les fichiers contenant des identifiants
+- Les fichiers contenant des identifiants
 
-\- Les fichiers de variables sensibles
-
-
-
-\## État d'avancement
+- Les fichiers de variables sensibles
 
 
 
-\- \[x] Fiche 1 : préparation technique
+## État d'avancement
 
-\- \[ ] Fiche 2
 
-\- \[ ] Fiche 3
 
-\- \[ ] Fiche 4
+- [x] Fiche 1 : préparation technique
 
-\- \[ ] Fiche 5
+- [ ] Fiche 2
+
+- [ ] Fiche 3
+
+- [ ] Fiche 4
+
+- [ ] Fiche 5
 
 
 
