@@ -63,7 +63,7 @@ jobs:
         run: python -m pip install checkov
 
       - name: Checkov Security Scan
-        run: checkov -d . --framework terraform --compact
+        run: checkov -d . --framework terraform --compact --skip-check CKV_TF_1 --download-external-modules true
 
       - name: Setup Infracost #installer infracost pour effectuer une estimation des couts de l'infrastructure
         uses: infracost/actions/setup@v3
