@@ -82,8 +82,10 @@ jobs:
 
       - name: Terraform Plan
         if: matrix.component == 'network' # executer le plan terraform uniquement pour le module network
-        run: terraform plan -input=false # output du plan dans un fichier tfplan pour l'utiliser dans le job suivant
+        run: terraform plan -out=tfplan -input=false # output du plan dans un fichier tfplan pour l'utiliser dans le job suivant
 
       - name: Display Terraform Plan
         if: matrix.component == 'network'
-        run: terraform show tfplan
+        run: terraform show -json tfplan > tfplan.json
+
+
