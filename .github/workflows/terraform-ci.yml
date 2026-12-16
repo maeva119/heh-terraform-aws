@@ -1,0 +1,247 @@
+name: Terraform CI
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  terraform-check:
+    name: Terraform - ${{ matrix.component }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        environment:
+          - dev
+        component:
+          - network
+          - application
+
+    defaults:
+      run:
+        shell: bash
+        working-directory: terraform/environments/${{ matrix.environment }}/${{ matrix.component }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.17.1"
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: us-east-1
+
+      - name: Terraform Format
+        id: fmt
+        run: terraform fmt -check -recursive
+
+      - name: Check Application Module Format
+        id: module_fmt
+        if: matrix.component == 'application'
+        working-directory: terraform/modules/application
+        run: terraform fmt -check -recursive
+
+      - name: Terraform Init
+        id: init
+        run: terraform init -input=false
+
+      - name: Terraform Validate
+        id: validate
+        run: terraform validate
+
+      - name: Install Checkov
+        run: python -m pip install checkov
+
+      - name: Checkov Security Scan
+        id: checkov
+        env:
+          CHECKOV_REPORT: ${{ runner.temp }}/checkov-${{ matrix.environment }}-${{ matrix.component }}.json
+        run: checkov -d . --framework terraform --download-external-modules true --output json > "$CHECKOV_REPORT"
+
+      - name: Setup Infracost
+        id: infracost_setup
+        uses: infracost/actions/setup@v3
+        with:
+          api-key: ${{ secrets.INFRACOST_API_KEY }}
+
+      - name: Infracost Breakdown
+        id: infracost
+        env:
+          INFRACOST_REPORT: ${{ runner.temp }}/infracost-${{ matrix.environment }}-${{ matrix.component }}.txt
+        run: |
+          infracost breakdown \
+            --path . \
+            --format table \
+            --out-file "$INFRACOST_REPORT"
+          cat "$INFRACOST_REPORT"
+
+      - name: Terraform Plan
+        id: plan
+        run: terraform plan -out=tfplan -input=false -no-color
+
+      - name: Render Terraform Plan
+        id: show
+        env:
+          PLAN_REPORT: ${{ runner.temp }}/terraform-plan-${{ matrix.environment }}-${{ matrix.component }}.txt
+        run: terraform show -no-color tfplan > "$PLAN_REPORT"
+
+      - name: Comment CI results on the Pull Request
+        if: always()
+        uses: actions/github-script@v7
+        env:
+          ENVIRONMENT: ${{ matrix.environment }}
+          COMPONENT: ${{ matrix.component }}
+          FORMAT_STATUS: ${{ steps.fmt.outcome }}
+          MODULE_FORMAT_STATUS: ${{ steps.module_fmt.outcome }}
+          INIT_STATUS: ${{ steps.init.outcome }}
+          VALIDATE_STATUS: ${{ steps.validate.outcome }}
+          CHECKOV_STATUS: ${{ steps.checkov.outcome }}
+          INFRACOST_SETUP_STATUS: ${{ steps.infracost_setup.outcome }}
+          INFRACOST_STATUS: ${{ steps.infracost.outcome }}
+          PLAN_STATUS: ${{ steps.plan.outcome }}
+          SHOW_STATUS: ${{ steps.show.outcome }}
+          CHECKOV_REPORT: ${{ runner.temp }}/checkov-${{ matrix.environment }}-${{ matrix.component }}.json
+          INFRACOST_REPORT: ${{ runner.temp }}/infracost-${{ matrix.environment }}-${{ matrix.component }}.txt
+          PLAN_REPORT: ${{ runner.temp }}/terraform-plan-${{ matrix.environment }}-${{ matrix.component }}.txt
+        with:
+          script: |
+            const fs = require('fs');
+            const marker = '<!-- terraform-ci-summary -->';
+            const statusLabel = (value) => {
+              const labels = {
+                success: '✅ success',
+                failure: '❌ failure',
+                skipped: '⏭️ skipped',
+                cancelled: '🚫 cancelled',
+              };
+              return labels[value] || `⚠️ ${value || 'not reported'}`;
+            };
+            const readReport = (file) =>
+              fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
+            const escapeHtml = (value) =>
+              value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            const truncate = (value, limit) =>
+              value.length > limit
+                ? `${value.slice(0, limit)}\n\n[Report truncated to fit in a PR comment.]`
+                : value;
+
+            let failedPolicies = 'Scan not run.';
+            const checkovReport = readReport(process.env.CHECKOV_REPORT);
+            if (checkovReport) {
+              try {
+                const parsed = JSON.parse(checkovReport);
+                const reports = Array.isArray(parsed) ? parsed : [parsed];
+                const failures = reports.flatMap((report) => report.results?.failed_checks || []);
+                failedPolicies = failures.length
+                  ? failures
+                      .slice(0, 100)
+                      .map((item) => `- \`${item.check_id}\` — ${item.check_name}`)
+                      .join('\n')
+                  : 'No failed Checkov policies.';
+                if (failures.length > 100) {
+                  failedPolicies += `\n- … ${failures.length - 100} more failed policies are in the job log.`;
+                }
+              } catch (error) {
+                core.warning(`Could not parse Checkov report: ${error.message}`);
+                failedPolicies = `Report parsing failed: ${error.message}`;
+              }
+            } else if (process.env.CHECKOV_STATUS !== 'skipped') {
+              failedPolicies = 'Checkov ran but did not produce a readable JSON report; see the job log.';
+            }
+
+            const plan = readReport(process.env.PLAN_REPORT);
+            const cost = readReport(process.env.INFRACOST_REPORT);
+            const componentPath = `terraform/environments/${process.env.ENVIRONMENT}/${process.env.COMPONENT}`;
+            const rows = [
+              ['Format and style', process.env.FORMAT_STATUS],
+              ['Application module format', process.env.MODULE_FORMAT_STATUS],
+              ['Terraform init', process.env.INIT_STATUS],
+              ['Terraform validate', process.env.VALIDATE_STATUS],
+              ['Checkov security scan', process.env.CHECKOV_STATUS],
+              ['Infracost setup', process.env.INFRACOST_SETUP_STATUS],
+              ['Infracost breakdown', process.env.INFRACOST_STATUS],
+              ['Terraform plan', process.env.PLAN_STATUS],
+              ['Plan rendering', process.env.SHOW_STATUS],
+            ];
+            const statusTable = rows
+              .map(([name, value]) => `| ${name} | ${statusLabel(value)} |`)
+              .join('\n');
+            const planBody = plan
+              ? `<pre>${escapeHtml(truncate(plan, 20000))}</pre>`
+              : 'Plan output is unavailable because the plan did not complete.';
+            const costBody = cost
+              ? `<pre>${escapeHtml(truncate(cost, 10000))}</pre>`
+              : 'Cost report is unavailable because the breakdown did not complete.';
+            const body = [
+              marker,
+              `## Terraform CI — \`${componentPath}\``,
+              '',
+              '| Step | Result |',
+              '| --- | --- |',
+              statusTable,
+              '',
+              '### Checkov failed policies',
+              failedPolicies,
+              '',
+              '<details>',
+              '<summary>Terraform plan</summary>',
+              '',
+              planBody,
+              '</details>',
+              '',
+              '<details>',
+              '<summary>Infracost estimate</summary>',
+              '',
+              costBody,
+              '</details>',
+            ].join('\n');
+
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner,
+              repo,
+              issue_number,
+              per_page: 100,
+            });
+            const existing = comments.find((comment) => comment.body?.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner,
+                repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number,
+                body,
+              });
+            }
+
+  all-green:
+    name: CI summary
+    if: always()
+    needs:
+      - terraform-check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all CI jobs to pass
+        uses: re-actors/alls-green@release/v1
+        with:
+          jobs: ${{ toJSON(needs) }}

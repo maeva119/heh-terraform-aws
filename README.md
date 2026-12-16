@@ -34,7 +34,7 @@ Le projet est organisé en cinq fiches progressives.
 | Amazon EC2 | Hébergement applicatif |
 | Nginx | Serveur Web |
 | Bash | Scripts d'automatisation |
-| GitHub Actions | Automatisation CI/CD prévue |
+| GitHub Actions | CI Terraform sur les Pull Requests |
 
 Environnement de développement : Windows 11, PowerShell et Git Bash.
 
@@ -451,11 +451,31 @@ terraform destroy
 
 Toujours détruire Application avant Network.
 
+### 6.4 CI Terraform — Fiche 3
+
+Le workflow `.github/workflows/terraform-ci.yml` s'exécute sur les Pull Requests vers
+`main`. Il vérifie statiquement les composants DEV `network` et `application` :
+
+- formatage Terraform, initialisation et validation ;
+- analyse Checkov et estimation Infracost ;
+- plan Terraform pour chaque composant ;
+- commentaire de synthèse sur la Pull Request, même si une étape échoue ;
+- statut final `CI summary`, qui échoue si un job CI échoue.
+
+Les identifiants AWS temporaires et la clé Infracost doivent rester dans les GitHub
+Secrets (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` et
+`INFRACOST_API_KEY`). Ne jamais les inscrire dans le dépôt ou dans un commentaire.
+
+L'application Infracost peut signaler des politiques externes qui contredisent
+l'architecture imposée, notamment le type `t3.micro` et l'adresse IPv4 publique. Ces
+paramètres ne doivent pas être modifiés pour faire taire une alerte sans validation de
+l'enseignant ; l'écart doit être expliqué et traité avec lui.
+
 ## 7. Avancement
 
 - [x] Fiche 1 : Préparation
 - [x] Fiche 2 : Terraform DEV
-- [ ] Fiche 3 : Intégration continue
+- [ ] Fiche 3 : Intégration continue (workflow mis à jour ; exécution GitHub à confirmer)
 - [ ] Fiche 4 : Déploiement continu
 - [ ] Fiche 5 : Pipelines dynamiques et production
 
@@ -471,11 +491,9 @@ Toujours détruire Application avant Network.
 
 ## 9. Prochaine étape
 
-La fiche 3 portera sur l'intégration continue
-avec GitHub Actions.
-
-Les workflows devront être développés conformément
-aux exigences de la fiche 3.
+Après validation du dernier run CI et du jalon de la fiche 3, la prochaine étape est la
+fiche 4 : protection de `main`, durcissement des accès et déploiement statique de
+staging. Le déploiement de production par pipeline dynamique est prévu à la fiche 5.
 
 ## 10. Journal IA
 

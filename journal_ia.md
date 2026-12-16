@@ -404,6 +404,38 @@ des problèmes et des résultats.
 **Validation attendue :**
 Relecture personnelle et commit des documents.
 
+# FICHE 3 : INTÉGRATION CONTINUE
+
+## Intervention 25 : Relecture et correction du workflow CI
+
+**Demande :**
+Vérifier le workflow GitHub Actions par rapport à la fiche 3, corriger les éléments
+manquants et mettre à jour la documentation.
+
+**Aide IA :**
+Relecture du workflow existant et aide à compléter le plan des deux composants, le
+commentaire de résultats sur la Pull Request exécuté même après un échec, et le job de
+synthèse `alls-green`.
+
+**Modifications à vérifier :**
+
+- Le workflow vérifie `network` et `application` pour l'environnement DEV.
+- Les rapports Checkov, Infracost et Terraform Plan sont présentés dans le commentaire.
+- Le job `CI summary` résume l'état des jobs CI et doit être le statut de référence.
+- Le dossier `.external_modules/` généré par Checkov est ignoré par Git.
+- Le README décrit maintenant la CI et l'avancement.
+
+**Vérifications :**
+
+La validation GitHub du workflow mis à jour reste à effectuer après son push. Le run
+précédent vert concernait la version antérieure du workflow et ne valide pas ces
+modifications.
+
+L'application Infracost a aussi signalé des politiques externes contre `t3.micro` et
+l'adresse IPv4 publique, deux paramètres imposés par l'architecture du projet. Ils ne
+doivent pas être changés sans accord de l'enseignant ; cette divergence doit être
+expliquée au jalon.
+
 # BILAN DE L'UTILISATION DE L'IA
 
 L'IA a été utilisée pour :

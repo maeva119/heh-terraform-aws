@@ -1,5 +1,6 @@
 # Terraform
 .terraform/
+.external_modules/
 *.tfstate
 *.tfstate.*
 *.tfplan
@@ -7,7 +8,6 @@ crash.log
 crash.*.log
 
 # Variables sensibles
-*.tfvars
 *.tfvars.json
 *.auto.tfvars
 *.auto.tfvars.json
@@ -27,3 +27,6 @@ Thumbs.db
 # Fichiers IDE
 .vscode/
 .idea/
+
+# Bilan personnel - Ne pas publier sur GitHub
+/docs/bilan_fiches_1_2.md
