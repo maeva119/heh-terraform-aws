@@ -1,110 +1,426 @@
-\# Journal d'utilisation de l'IA
+# Journal d'utilisation de l'intelligence artificielle
 
+## Informations générales
 
+**Auteur :** CHEDJOU WOKAM Ange  
+**Projet :** Infrastructure AWS avec Terraform et GitHub Actions  
+**Assistant utilisé :** Microsoft Copilot  
+**Fiches concernées :** 1 et 2
 
-\## Projet
+## Objectif du journal
 
-Automatisation d'une infrastructure AWS avec Terraform
+Ce document retrace les principales interventions de l'IA
+pendant la réalisation du projet.
 
-et GitHub Actions.
+Pour chaque intervention sont indiqués :
 
+- Le contexte
+- La demande adressée à l'IA
+- L'aide apportée
+- Les modifications réalisées
+- Les vérifications effectuées
+- Le résultat obtenu
 
+Les formulations des demandes sont synthétisées.
+Elles ne constituent pas systématiquement des citations
+littérales des prompts originaux.
 
-\## Fiche 1 : Préparation
+# FICHE 1 : PRÉPARATION
 
+## Intervention 1 : Vérification des outils
 
+**Demande :**
+Accompagnement pour préparer l'environnement de travail.
 
+**Aide IA :**
+Proposition des commandes de vérification de Terraform,
+AWS CLI et Git.
 
+**Commandes :**
 
-\### Intervention 1 : Création des buckets S3
+```bash
+terraform version
+aws --version
+git --version
+```
 
+**Résultat :**
 
+- Terraform 1.17.1
+- AWS CLI 2.41.2
+- Git 2.56.1
 
-Objectif :
+**Validation :**
+Commandes exécutées localement sur Windows.
 
-Préparer les backends Terraform.
+## Intervention 2 : Configuration GitHub
 
+**Demande :**
+Création et préparation du dépôt GitHub.
 
+**Aide IA :**
+Explication du clonage, des commits et des commandes Git.
 
-Utilisation de l'IA :
+**Commandes utilisées :**
 
-Génération du script Bash de création et de sécurisation
+```bash
+git clone https://github.com/maeva119/heh-terraform-aws.git
+git status
+git add
+git commit
+git push
+```
 
-des trois buckets S3.
+**Résultat :**
+Dépôt GitHub opérationnel.
 
+## Intervention 3 : Création du .gitignore
 
+**Demande :**
+Protéger le dépôt contre la publication de fichiers sensibles.
 
-Résultat :
+**Aide IA :**
+Proposition du contenu du fichier .gitignore.
 
-Trois buckets créés dans us-east-1.
+**Éléments protégés :**
 
+- États Terraform
+- Plans Terraform
+- Identifiants AWS
+- Fichiers de variables sensibles
+- Répertoires Terraform locaux
 
+**Validation :**
+Vérification avec Git.
 
-Validation personnelle :
+## Intervention 4 : Création des buckets S3
 
-Exécution du script dans Git Bash.
+**Demande :**
+Automatiser la création des buckets S3.
 
+**Aide IA :**
+Génération du script scripts/create_bucket.sh.
 
+**Fonctions du script :**
 
-\### Intervention 2 : Résolution d'une erreur AWS
+- Création des buckets
+- Activation du versioning
+- Chiffrement AES256
+- Blocage des accès publics
 
+**Validation :**
+Exécution dans Git Bash.
 
+## Intervention 5 : Résolution de BucketAlreadyExists
 
-Problème :
+**Problème :**
+Le nom initial heh-tfstate-dev était indisponible.
 
-BucketAlreadyExists.
+**Aide IA :**
+Explication de l'unicité mondiale des noms S3.
 
+**Correction :**
+Utilisation de noms plus spécifiques.
 
+**Résultat :**
+Création des trois buckets.
 
-Utilisation de l'IA :
+## Intervention 6 : Vérification S3
 
-Explication de l'unicité mondiale des noms S3
+**Demande :**
+Contrôler les paramètres de sécurité.
 
-et proposition de nouveaux noms.
+**Aide IA :**
+Proposition de commandes AWS CLI.
 
+**Commandes :**
 
+```bash
+aws s3 ls
+aws s3api get-bucket-versioning
+aws s3api get-bucket-encryption
+aws s3api get-public-access-block
+```
 
-Résultat :
+**Résultat :**
+Versioning, chiffrement et blocage public confirmés.
 
-Création réussie des trois buckets.
+## Intervention 7 : Documentation
 
+**Demande :**
+Préparer le README et le journal IA.
 
+**Aide IA :**
+Rédaction et structuration de la documentation.
 
-Validation personnelle :
+**Validation :**
+Fichiers enregistrés et versionnés dans Git.
 
-Vérification avec AWS CLI.
+# FICHE 2 : TERRAFORM
 
+## Intervention 8 : Organisation Terraform
 
+**Demande :**
+Organiser le projet avec des branches feature et des PR.
 
-\### Intervention 3 : Sécurité S3
+**Aide IA :**
+Proposition d'une séparation Network/Application.
 
+**Résultat :**
+Création d'une structure modulaire et de branches Git.
 
+## Intervention 9 : Backend S3 Network
 
-Objectif :
+**Demande :**
+Configurer le stockage distant Terraform.
 
-Vérifier la protection des états Terraform.
+**Aide IA :**
+Proposition de la configuration backend S3.
 
+**Résultat :**
+Initialisation réussie du backend Network.
 
+## Intervention 10 : Variables Terraform
 
-Utilisation de l'IA :
+**Demande :**
+Comprendre et renseigner les variables HCL.
 
-Proposition des commandes de vérification AWS CLI.
+**Aide IA :**
+Explication des variables, des types et des fichiers tfvars.
 
+**Correction importante :**
+Des CIDR initialement proposés ne correspondaient pas
+aux valeurs attendues.
 
+Les paramètres ont été corrigés avant le déploiement.
 
-Résultat :
+**Validation :**
+terraform fmt et terraform validate.
 
-Versioning, chiffrement AES256 et blocage des accès publics
+## Intervention 11 : Module VPC
 
-confirmés sur les trois buckets.
+**Demande :**
+Corriger et compléter le module VPC.
 
+**Aide IA :**
+Correction des références aux variables et de la configuration
+du module terraform-aws-modules/vpc/aws.
 
+**Résultat :**
+Plan Terraform prévoyant 19 ressources.
 
-Validation personnelle :
+## Intervention 12 : Analyse du plan
 
-Exécution et analyse des commandes AWS CLI.
+**Demande :**
+Vérifier les ressources avant déploiement.
 
+**Aide IA :**
+Proposition de commandes permettant d'analyser le plan JSON.
 
+**Validation :**
+Contrôle des types de ressources et des CIDR.
 
+**Résultat :**
+19 ressources prévues, architecture cohérente.
 
+## Intervention 13 : Déploiement Network
 
+**Demande :**
+Accompagnement pour déployer le réseau.
+
+**Aide IA :**
+Explication de terraform plan, apply et output.
+
+**Résultat :**
+
+```text
+Apply complete! Resources: 19 added, 0 changed, 0 destroyed.
+```
+
+**Validation :**
+Terraform plan sans changement après déploiement.
+
+## Intervention 14 : Pull Request Network
+
+**Demande :**
+Organiser le développement avec GitHub Flow.
+
+**Aide IA :**
+Proposition des commandes de commit, push et PR.
+
+**Résultat :**
+PR Network fusionnée dans main.
+
+## Intervention 15 : Backend Application
+
+**Demande :**
+Créer un état Terraform indépendant pour Application.
+
+**Aide IA :**
+Configuration du backend S3 Application.
+
+**Résultat :**
+Backend initialisé.
+
+## Intervention 16 : terraform_remote_state
+
+**Demande :**
+Relier Application au réseau existant.
+
+**Aide IA :**
+Explication et proposition du bloc terraform_remote_state.
+
+**Résultat :**
+
+```text
+data.terraform_remote_state.network: Read complete
+```
+
+**Validation :**
+terraform plan sans erreur.
+
+## Intervention 17 : Security Group et EC2
+
+**Demande :**
+Corriger les ressources Terraform Application.
+
+**Aide IA :**
+Correction des règles HTTP, du Security Group EC2,
+de l'adresse IP publique et des sorties réseau.
+
+**Résultat :**
+Configuration permettant le déploiement de l'instance.
+
+## Intervention 18 : Script Nginx
+
+**Demande :**
+Créer un script d'installation Nginx.
+
+**Aide IA :**
+Proposition d'un script Bash utilisant dnf et systemctl.
+
+**Résultat :**
+Installation automatisée de Nginx via user_data.
+
+## Intervention 19 : AMI et module Application
+
+**Demande :**
+Compléter l'appel du module Application.
+
+**Aide IA :**
+Proposition du bloc module et de la recherche dynamique
+de l'AMI Amazon Linux 2023.
+
+**Résultat :**
+Plan prévoyant deux ressources.
+
+## Intervention 20 : Test HTTP
+
+**Demande :**
+Vérifier le fonctionnement de l'application.
+
+**Aide IA :**
+Proposition de la commande curl.
+
+**Résultat :**
+
+```text
+HTTP/1.1 200 OK
+```
+
+La page affichait :
+
+```html
+<h1>heh - dev</h1>
+```
+
+## Intervention 21 : Personnalisation Web
+
+**Demande :**
+Améliorer l'apparence de la page Nginx.
+
+**Aide IA :**
+Génération d'une page HTML/CSS responsive.
+
+**Modifications :**
+
+- Thème sombre
+- Cartes de technologies
+- Badge DEV ONLINE
+- Présentation du projet
+- Signature de l'auteur
+
+**Modification Terraform :**
+
+```hcl
+user_data_replace_on_change = true
+```
+
+**Résultat :**
+Plan prévoyant le remplacement de l'instance EC2.
+
+## Intervention 22 : Pull Request Application
+
+**Demande :**
+Finaliser le versionnement du composant Application.
+
+**Aide IA :**
+Accompagnement Git et Pull Request.
+
+**Résultat :**
+PR Application fusionnée dans main.
+
+## Intervention 23 : Nettoyage AWS
+
+**Demande :**
+Terminer la fiche 2 et limiter les coûts.
+
+**Aide IA :**
+Explication de l'ordre de destruction.
+
+**Actions déclarées par l'utilisateur :**
+
+```bash
+terraform destroy
+```
+
+Exécution dans :
+
+1. Application
+2. Network
+
+Le Learner Lab a ensuite été arrêté.
+
+## Intervention 24 : Documentation finale
+
+**Demande :**
+Mettre à jour le README, le journal IA et produire
+un bilan détaillé des fiches 1 et 2.
+
+**Aide IA :**
+Synthèse du travail réalisé, des commandes,
+des problèmes et des résultats.
+
+**Validation attendue :**
+Relecture personnelle et commit des documents.
+
+# BILAN DE L'UTILISATION DE L'IA
+
+L'IA a été utilisée pour :
+
+- Expliquer des concepts techniques
+- Générer des exemples de code
+- Corriger du code Terraform
+- Proposer des scripts Bash
+- Générer une page HTML/CSS
+- Analyser des erreurs
+- Préparer les commandes de vérification
+- Structurer la documentation
+
+Les opérations AWS et Git ont été exécutées
+par l'utilisateur dans son propre environnement.
+
+Les résultats ont été vérifiés à partir des sorties
+Terraform, AWS CLI, Git et curl.
+
+L'IA n'a pas exécuté directement les déploiements AWS.
