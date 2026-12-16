@@ -27,3 +27,6 @@ Thumbs.db
 # Fichiers IDE
 .vscode/
 .idea/
+
+# Bilan personnel - Ne pas publier sur GitHub
+/docs/bilan_fiches_1_2.md
