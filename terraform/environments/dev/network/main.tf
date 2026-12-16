@@ -1,7 +1,7 @@
 module "vpc" {
-  source  = "terraform-aws-modules/vpc/aws"
-  version = "6.9.0"
-
+    # checkov:skip=CKV_TF_2:Utilisation d'un hash de commit immuable (CKV_TF_1) au lieu d'un tag mutable
+    # checkov:skip=CKV2_AWS_12:Default security group verrouille via manage_default_security_group = true
+  source = "git::https://github.com/terraform-aws-modules/terraform-aws-vpc.git?ref=de96717ffa9ef9315ea14687055c0d53f85db5c6"
   # Nom du VPC
   name = "${var.project_name}-${var.environment}-vpc"
 
@@ -37,4 +37,8 @@ module "vpc" {
     ManagedBy   = "Terraform"
   }
 
+  # Verrouille le Default Security Group (corrige CKV2_AWS_12)
+  manage_default_security_group  = true
+  default_security_group_ingress = []
+  default_security_group_egress  = []
 }
