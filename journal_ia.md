@@ -5,7 +5,7 @@
 **Auteur :** CHEDJOU WOKAM Ange  
 **Projet :** Infrastructure AWS avec Terraform et GitHub Actions  
 **Assistant utilisé :** Microsoft Copilot  
-**Fiches concernées :** 1 et 2
+**Fiches concernées :** 1 à 4
 
 ## Objectif du journal
 
@@ -421,7 +421,7 @@ synthèse `alls-green`.
 
 - Le workflow vérifie `network` et `application` pour l'environnement DEV.
 - Les rapports Checkov, Infracost et Terraform Plan sont présentés dans le commentaire.
-- Le job `CI summary` résume l'état des jobs CI et doit être le statut de référence.
+- Le job de synthèse `check` (`alls-green`) résume l'état des jobs CI et doit être le statut de référence.
 - Le dossier `.external_modules/` généré par Checkov est ignoré par Git.
 - Le README décrit maintenant la CI et l'avancement.
 
@@ -436,6 +436,154 @@ l'adresse IPv4 publique, deux paramètres imposés par l'architecture du projet.
 doivent pas être changés sans accord de l'enseignant ; cette divergence doit être
 expliquée au jalon.
 
+# FICHE 4 : DÉPLOIEMENT CONTINU ET STAGING
+
+## Intervention 26 : Extension de la CI à STAGING
+
+**Demande :**
+Étendre les contrôles CI aux composants réseau et application de STAGING.
+
+**Aide IA :**
+Mise à jour de la matrice d'environnement, utilisation des lockfiles en lecture seule et
+correction de l'identification des commentaires PR afin que chaque environnement et
+composant conserve son propre résultat.
+
+**Vérifications :**
+
+- Analyse syntaxique des workflows YAML.
+- `terraform fmt -check -recursive terraform`.
+- `terraform init -backend=false` et `terraform validate` pour les quatre composants DEV
+  et STAGING.
+- Le run GitHub de la branche reste à effectuer après le push.
+
+## Intervention 27 : Configuration Terraform STAGING
+
+**Demande :**
+Ajouter les composants réseau et application STAGING en réutilisant le code existant.
+
+**Aide IA :**
+Ajout des racines Terraform STAGING, des paramètres propres à l'environnement et des
+lockfiles de providers. Le bucket S3 configuré est le nom déjà présent dans le script
+d'amorçage du dépôt : `heh-ange-chedjou-tfstate-staging-2026`. La configuration
+Application lit désormais le bucket d'état réseau depuis `state_bucket`.
+
+Le Security Group a également été aligné sur l'architecture : HTTP uniquement en entrée
+et trafic sortant autorisé. L'exception Checkov correspondante est documentée dans le
+code.
+
+**Vérifications :**
+
+Les configurations ont passé `terraform validate`. Aucun `terraform plan`, `apply`, test
+HTTP ni déploiement AWS n'a été exécuté dans cette intervention.
+
+## Intervention 28 : Workflow CD et approbation PROD
+
+**Demande :**
+Adapter le déploiement continu à DEV et STAGING, préparer la garde d'approbation PROD
+et conserver la traçabilité du plan.
+
+**Aide IA :**
+Mise à jour du workflow déclenché sur `main` : réseau avant application, plan présenté au
+résumé, artefact de plan conservé un jour, application du même plan, outputs dans le
+résumé et sérialisation des exécutions. L'étape `trstringer/manual-approval` ne s'exécute
+que si l'environnement vaut `prod`, avec un délai de 60 minutes et un approbateur
+différent de l'initiateur.
+
+**À configurer ou vérifier :**
+
+- Définir la variable GitHub `PROD_APPROVERS` avant d'ajouter PROD au pipeline.
+- Après push/merge, vérifier les runs CI/CD et le déploiement STAGING.
+- Vérifier l'accès HTTP à Nginx et détruire les ressources STAGING après collecte des
+  preuves.
+- Tester l'action d'approbation CD avec une condition temporairement forcée, puis
+  rétablir la condition PROD uniquement. L'approbation de Pull Request au merge est un
+  contrôle distinct et a déjà été testée.
+
+## Intervention 29 : Correction des checksums Terraform en CI
+
+**Problème :**
+Les quatre jobs Terraform échouaient sur `terraform validate` avec un message indiquant
+que le provider AWS 6.75.0 installé ne correspondait pas aux checksums du lockfile.
+
+**Cause identifiée :**
+Les lockfiles avaient été initialisés depuis Windows et ne contenaient pas le hash `h1`
+spécifique au provider `linux_amd64` utilisé par les runners GitHub.
+
+**Correction :**
+Ajout des checksums officiels pour `linux_amd64` et `windows_amd64` dans chacun des
+quatre lockfiles, sans changer la version du provider. La CI conserve `-lockfile=readonly`.
+
+**Vérifications :**
+
+- `terraform fmt -check -recursive terraform` passe.
+- Pour les composants réseau et application de DEV et STAGING, les commandes suivantes
+  passent :
+
+  ```bash
+  terraform init -backend=false -input=false -lockfile=readonly
+  terraform validate
+  ```
+
+- Le run GitHub doit être relancé après le push pour confirmer le correctif sur les runners
+  Linux.
+
+## Intervention 30 : Bootstrap de l'état réseau STAGING en CI
+
+**Problème :**
+Le job CI `STAGING/application` échouait pendant Terraform Plan, car
+`terraform_remote_state` ne trouvait pas encore `network/terraform.tfstate`. C'est
+attendu avant le premier merge : le CD ne crée cet état qu'après la fusion dans `main`.
+
+**Correction :**
+Le workflow vérifie l'existence du bucket puis de l'objet d'état réseau STAGING. Si
+l'objet n'existe pas encore, il saute uniquement le plan de `STAGING/application` et
+l'indique dans le commentaire PR. Les autres contrôles continuent. Une erreur de
+permission ou tout autre échec AWS reste bloquant ; les autres environnements et
+composants ne changent pas.
+
+Après le premier déploiement CD du réseau STAGING, les futurs runs CI doivent planifier
+l'application normalement.
+
+**Vérifications :**
+
+- Analyse YAML et syntaxe Bash de l'étape de contrôle.
+- Tests locaux avec des réponses S3 simulées : état présent, état absent et accès refusé.
+- Le run GitHub doit être relancé après le push pour vérifier le bootstrap réel.
+
+## Intervention 31 : Conformité aux politiques Infracost en STAGING
+
+**Problème :**
+Le check Infracost Cloud bloquait la PR sur deux politiques pour
+`module.application.aws_instance.app_instance` :
+
+- FinOps : remplacer `t3.small` par une instance Graviton `t4g.small`.
+- Sécurité : ne pas associer d'adresse IPv4 publique à l'instance EC2.
+
+Le service Nginx doit toutefois rester accessible depuis Internet.
+
+**Correction :**
+L'instance STAGING passe dans un sous-réseau privé, sans IP publique, et utilise une
+AMI Amazon Linux 2023 ARM64. Un ALB public dans les sous-réseaux publics reçoit le trafic
+HTTP et le transmet à Nginx ; le groupe de sécurité de l'instance n'autorise ce trafic
+que depuis celui de l'ALB. DEV conserve son architecture existante.
+
+Le domaine fourni (`staging.tf.lan`) n'étant pas publiquement validable, aucun certificat
+ACM public ne peut être demandé. Le listener reste en HTTP par exception ; les contrôles
+Checkov relatifs à HTTPS, WAF, aux journaux d'accès et à la protection contre la
+suppression sont explicitement ignorés pour STAGING. L'issue Infracost ELB.1 doit être
+dismissed/snoozed via le commentaire `@infracost help` sur la PR.
+
+L'URL de l'application est exposée par la sortie Terraform `application_url`. Le dernier
+rapport Infracost chiffre l'ajout de STAGING à environ 64 $/mois avant trafic variable,
+dont environ 32 $ pour l'application et 33 $ pour la NAT Gateway.
+
+**Vérifications :**
+
+- `terraform fmt -check -recursive terraform`.
+- `terraform init` et `terraform validate` pour les composants application DEV et STAGING.
+- Checkov sur les deux composants application.
+- Le résultat final du check Infracost Cloud reste à confirmer sur le run GitHub.
+
 # BILAN DE L'UTILISATION DE L'IA
 
 L'IA a été utilisée pour :
@@ -449,10 +597,13 @@ L'IA a été utilisée pour :
 - Préparer les commandes de vérification
 - Structurer la documentation
 
-Les opérations AWS et Git ont été exécutées
-par l'utilisateur dans son propre environnement.
+Les opérations AWS (plan réel, apply, vérification HTTP et destruction) restent à
+effectuer par l'utilisateur dans son propre environnement. L'IA a créé la branche locale
+`feature/fiche-4-cd-security` et modifié les fichiers du dépôt, mais n'a effectué ni push,
+ni Pull Request, ni merge.
 
-Les résultats ont été vérifiés à partir des sorties
-Terraform, AWS CLI, Git et curl.
-
-L'IA n'a pas exécuté directement les déploiements AWS.
+Les vérifications locales de cette intervention ont porté sur Terraform :
+`terraform fmt -check -recursive terraform`, `terraform init -backend=false`,
+`terraform validate`, l'analyse syntaxique YAML et l'ordre des étapes du workflow.
+Aucun run GitHub Actions, Checkov/Infracost distant ni déploiement AWS n'a été exécuté
+pour cette branche.

@@ -18,6 +18,7 @@ jobs:
       matrix:
         environment:
           - dev
+          - staging
         component:
           - network
           - application
@@ -56,7 +57,7 @@ jobs:
 
       - name: Terraform Init
         id: init
-        run: terraform init -input=false
+        run: terraform init -input=false -lockfile=readonly
 
       - name: Terraform Validate
         id: validate
@@ -88,12 +89,40 @@ jobs:
             --out-file "$INFRACOST_REPORT"
           cat "$INFRACOST_REPORT"
 
+      - name: Check STAGING network state
+        id: staging_network_state
+        if: matrix.environment == 'staging' && matrix.component == 'application'
+        run: |
+          bucket="heh-ange-chedjou-tfstate-staging-2026"
+          key="network/terraform.tfstate"
+          aws s3api head-bucket --bucket "$bucket"
+
+          set +e
+          error=$(aws s3api head-object --bucket "$bucket" --key "$key" 2>&1)
+          status=$?
+          set -e
+
+          if [ "$status" -eq 0 ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          elif [[ "$error" == *"(404)"* || "$error" == *"Not Found"* || "$error" == *"NoSuchKey"* ]]; then
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::STAGING network state does not exist yet; the application plan will be skipped until the first CD deployment."
+          else
+            printf '%s\n' "$error" >&2
+            exit "$status"
+          fi
+
       - name: Terraform Plan
         id: plan
+        if: >-
+          matrix.environment != 'staging' ||
+          matrix.component != 'application' ||
+          steps.staging_network_state.outputs.available == 'true'
         run: terraform plan -out=tfplan -input=false -no-color
 
       - name: Render Terraform Plan
         id: show
+        if: steps.plan.outcome == 'success'
         env:
           PLAN_REPORT: ${{ runner.temp }}/terraform-plan-${{ matrix.environment }}-${{ matrix.component }}.txt
         run: terraform show -no-color tfplan > "$PLAN_REPORT"
@@ -111,6 +140,7 @@ jobs:
           CHECKOV_STATUS: ${{ steps.checkov.outcome }}
           INFRACOST_SETUP_STATUS: ${{ steps.infracost_setup.outcome }}
           INFRACOST_STATUS: ${{ steps.infracost.outcome }}
+          STAGING_NETWORK_STATE: ${{ steps.staging_network_state.outputs.available }}
           PLAN_STATUS: ${{ steps.plan.outcome }}
           SHOW_STATUS: ${{ steps.show.outcome }}
           CHECKOV_REPORT: ${{ runner.temp }}/checkov-${{ matrix.environment }}-${{ matrix.component }}.json
@@ -173,6 +203,14 @@ jobs:
               ['Checkov security scan', process.env.CHECKOV_STATUS],
               ['Infracost setup', process.env.INFRACOST_SETUP_STATUS],
               ['Infracost breakdown', process.env.INFRACOST_STATUS],
+              ...(process.env.STAGING_NETWORK_STATE
+                ? [[
+                    'STAGING network state',
+                    process.env.STAGING_NETWORK_STATE === 'true'
+                      ? '✅ available'
+                      : '⏭️ not created; application plan skipped',
+                  ]]
+                : []),
               ['Terraform plan', process.env.PLAN_STATUS],
               ['Plan rendering', process.env.SHOW_STATUS],
             ];
@@ -181,7 +219,9 @@ jobs:
               .join('\n');
             const planBody = plan
               ? `<pre>${escapeHtml(truncate(plan, 20000))}</pre>`
-              : 'Plan output is unavailable because the plan did not complete.';
+              : process.env.STAGING_NETWORK_STATE === 'false'
+                ? 'The application plan was skipped because the STAGING network state does not exist yet. The CD workflow creates the network before deploying the application.'
+                : 'Plan output is unavailable because the plan did not complete.';
             const costBody = cost
               ? `<pre>${escapeHtml(truncate(cost, 10000))}</pre>`
               : 'Cost report is unavailable because the breakdown did not complete.';
@@ -217,7 +257,11 @@ jobs:
               issue_number,
               per_page: 100,
             });
-            const existing = comments.find((comment) => comment.body?.includes(marker));
+            const existing = comments.find(
+              (comment) =>
+                comment.body?.includes(marker) &&
+                comment.body?.includes(`## Terraform CI — \`${componentPath}\``),
+            );
             if (existing) {
               await github.rest.issues.updateComment({
                 owner,

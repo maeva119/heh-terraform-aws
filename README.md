@@ -34,7 +34,7 @@ Le projet est organisé en cinq fiches progressives.
 | Amazon EC2 | Hébergement applicatif |
 | Nginx | Serveur Web |
 | Bash | Scripts d'automatisation |
-| GitHub Actions | CI Terraform sur les Pull Requests |
+| GitHub Actions | CI sur les Pull Requests et CD après fusion dans `main` |
 
 Environnement de développement : Windows 11, PowerShell et Git Bash.
 
@@ -49,6 +49,11 @@ heh-terraform-aws/
 |
 |-- scripts/
 |   |-- create_bucket.sh
+|
+|-- .github/
+|   |-- workflows/
+|       |-- terraform-ci.yml
+|       |-- terraform-cd.yml
 |
 |-- terraform/
 |   |
@@ -75,13 +80,17 @@ heh-terraform-aws/
 |               |-- variables.tf
 |               |-- outputs.tf
 |               |-- terraform.tfvars
+|
+|       |-- staging/
+|           |-- network/
+|           |-- application/
 ```
 
 Les fichiers `.terraform.lock.hcl` générés par Terraform
 doivent également être conservés dans Git.
 
-Les environnements STAGING et PROD seront développés
-dans les prochaines fiches.
+STAGING est configuré dans le dépôt pour être déployé par le CD de la fiche 4.
+PROD sera ajouté avec le pipeline dynamique de la fiche 5.
 
 ## 4. Fiche 1 : Préparation
 
@@ -451,32 +460,93 @@ terraform destroy
 
 Toujours détruire Application avant Network.
 
-### 6.4 CI Terraform — Fiche 3
+### CI Terraform — Fiches 3 et 4
 
 Le workflow `.github/workflows/terraform-ci.yml` s'exécute sur les Pull Requests vers
-`main`. Il vérifie statiquement les composants DEV `network` et `application` :
+`main`. Il vérifie les composants `network` et `application` pour DEV et STAGING :
 
 - formatage Terraform, initialisation et validation ;
 - analyse Checkov et estimation Infracost ;
-- plan Terraform pour chaque composant ;
-- commentaire de synthèse sur la Pull Request, même si une étape échoue ;
-- statut final `CI summary`, qui échoue si un job CI échoue.
+- plan Terraform pour les composants dont les états distants requis sont disponibles ;
+- commentaires de résultats séparés par environnement et composant, y compris si une
+  étape échoue ;
+- statut final `check` (`alls-green`), qui échoue si un job CI échoue.
+
+Lors du premier passage avant le déploiement STAGING, le plan de son composant
+`application` est explicitement ignoré si l'état S3 de `network` n'existe pas encore.
+Le commentaire de PR indique cette raison. Les erreurs d'accès au bucket ou à AWS
+restent bloquantes. Après le premier déploiement CD du réseau STAGING, les prochains
+runs CI peuvent aussi planifier l'application.
 
 Les identifiants AWS temporaires et la clé Infracost doivent rester dans les GitHub
 Secrets (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` et
 `INFRACOST_API_KEY`). Ne jamais les inscrire dans le dépôt ou dans un commentaire.
+Les fichiers `.terraform.lock.hcl` incluent les checksums Linux des runners GitHub et
+Windows pour le développement local ; l'initialisation CI les utilise en lecture seule.
 
-L'application Infracost peut signaler des politiques externes qui contredisent
-l'architecture imposée, notamment le type `t3.micro` et l'adresse IPv4 publique. Ces
-paramètres ne doivent pas être modifiés pour faire taire une alerte sans validation de
-l'enseignant ; l'écart doit être expliqué et traité avec lui.
+En STAGING, l'application reste accessible en HTTP depuis Internet via un ALB public,
+tandis que l'instance EC2 est placée dans un sous-réseau privé sans IPv4 publique.
+L'instance utilise `t4g.small` et une AMI Amazon Linux 2023 ARM64. L'ALB répartit le
+trafic vers Nginx sur l'instance ; l'accès sortant de cette dernière passe par la NAT
+Gateway. L'URL d'accès est disponible avec `terraform output -raw application_url`.
+
+Faute de domaine public validable pour ACM, le listener STAGING reste en HTTP. Les
+contrôles Infracost/Checkov qui exigent HTTPS, WAF, journaux d'accès ou protection contre
+la suppression font l'objet d'exceptions explicites pour cet environnement éducatif.
+Cette exception ne convient pas à PROD ; une exposition de production exige un domaine,
+TLS et les contrôles de sécurité correspondants.
+
+### Déploiement continu — Fiche 4
+
+Le workflow `.github/workflows/terraform-cd.yml` se déclenche après un push sur `main`.
+Pour chacun des environnements actuellement configurés (DEV et STAGING), il déploie
+`network` avant `application` :
+
+1. `terraform init` puis génération du plan ;
+2. conservation du plan comme artefact du run pendant un jour ;
+3. résumé lisible des changements ;
+4. application du même fichier de plan ;
+5. affichage des outputs Terraform dans le résumé du workflow.
+
+Les exécutions CD sont sérialisées pour éviter plusieurs opérations simultanées sur les
+états. L'approbation par `trstringer/manual-approval` est conditionnée à PROD et placée
+après l'artefact du plan, avant l'apply. Elle requiert une approbation minimale et attend
+au plus 60 minutes. La variable de dépôt `PROD_APPROVERS` devra contenir les comptes
+GitHub autorisés avant l'ajout de PROD à la matrice en fiche 5. PROD n'est pas encore
+déployé par ce pipeline.
+
+Les plans peuvent contenir des valeurs sensibles : les artefacts restent accessibles
+depuis le run GitHub et leur rétention est limitée à un jour. L'approbation de Pull Request
+avant le merge a été testée séparément ; le test live de l'action d'approbation CD reste à
+effectuer.
+
+### Configuration STAGING
+
+Les racines Terraform se trouvent sous `terraform/environments/staging/`. Elles
+réutilisent le module applicatif existant et conservent des états distincts pour le réseau
+et l'application. Les paramètres sont :
+
+| Paramètre | Valeur |
+|---|---|
+| Région | `us-east-1` |
+| VPC | `10.20.0.0/16` |
+| Sous-réseaux publics | `10.20.101.0/24`, `10.20.102.0/24` |
+| Sous-réseaux privés | `10.20.1.0/24`, `10.20.2.0/24` |
+| NAT Gateway | Une passerelle partagée |
+| Instance | `t3.small` |
+| Bucket d'état | `heh-ange-chedjou-tfstate-staging-2026` |
+
+Le nom du bucket reprend celui déjà créé par le script d'amorçage du dépôt, les noms
+courts imposés étant globalement uniques dans S3. Le déploiement STAGING et le test HTTP
+ne sont pas encore confirmés : ils devront être vérifiés après le push et le merge de cette
+branche.
 
 ## 7. Avancement
 
 - [x] Fiche 1 : Préparation
 - [x] Fiche 2 : Terraform DEV
-- [ ] Fiche 3 : Intégration continue (workflow mis à jour ; exécution GitHub à confirmer)
-- [ ] Fiche 4 : Déploiement continu
+- [ ] Fiche 3 : CI étendue à STAGING ; exécution GitHub à confirmer
+- [ ] Fiche 4 : configurations CI/CD et STAGING ajoutées ; déploiement et vérifications AWS à confirmer
 - [ ] Fiche 5 : Pipelines dynamiques et production
 
 ## 8. Sécurité
@@ -486,14 +556,18 @@ l'enseignant ; l'écart doit être expliqué et traité avec lui.
 - Buckets S3 chiffrés
 - Versioning S3 activé
 - Accès publics S3 bloqués
-- SSH entrant non ouvert sur EC2
-- Infrastructure détruite après les tests
+- Aucun accès SSH entrant ; HTTP uniquement en entrée
+- Sortie du Security Group conforme à l'architecture demandée
+- Plans CD accessibles comme artefacts à rétention d'un jour
+- L'infrastructure DEV a été détruite après ses tests ; STAGING reste à déployer et à détruire après validation
 
 ## 9. Prochaine étape
 
-Après validation du dernier run CI et du jalon de la fiche 3, la prochaine étape est la
-fiche 4 : protection de `main`, durcissement des accès et déploiement statique de
-staging. Le déploiement de production par pipeline dynamique est prévu à la fiche 5.
+Après le push et le merge de cette branche, vérifier le run CI, le déploiement automatique
+de STAGING et l'accès HTTP à Nginx. Tester séparément l'action d'approbation CD avec la
+condition temporairement forcée, puis la rétablir à PROD uniquement. La protection de
+`main` et l'approbation de Pull Request ont déjà été testées. La création et le déploiement
+de PROD restent prévus pour la fiche 5.
 
 ## 10. Journal IA
 

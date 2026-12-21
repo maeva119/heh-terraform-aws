@@ -27,3 +27,18 @@ variable "ami_id" {
   description = "Identifiant de l'AMI"
   type        = string
 }
+
+variable "associate_public_ip_address" {
+  description = "Indique si l'instance EC2 reçoit une adresse IPv4 publique"
+  type        = bool
+}
+
+variable "enable_public_load_balancer" {
+  description = "Indique si l'application est exposée via un ALB public"
+  type        = bool
+}
+
+variable "public_subnet_ids" {
+  description = "Identifiants des sous-reseaux publics utilisés par l'ALB"
+  type        = list(string)
+}
