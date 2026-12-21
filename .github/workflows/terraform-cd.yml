@@ -1,0 +1,144 @@
+name: Terraform CD
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+    deploy-network:
+        name: Deploy Network
+        runs-on: ubuntu-latest
+
+        defaults:
+          run:
+            working-directory: terraform/environments/dev/network
+        steps:
+          - name: Checkout repository
+            uses: actions/checkout@v4
+
+          - name: Setup Terraform
+            uses: hashicorp/setup-terraform@v3
+            with:
+              terraform_version: "1.17.1"
+
+          - name: Configure AWS Credentials
+            uses: aws-actions/configure-aws-credentials@v4
+            with:
+              aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+              aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+              aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+              aws-region: us-east-1
+
+          - name: Terraform Init
+            id: init
+            run: terraform init -input=false
+
+          - name: Terraform Plan
+            id: plan
+            run: terraform plan -input=false -out=tfplan
+
+          - name: Upload Terraform Plan
+            uses: actions/upload-artifact@v4
+            with:
+              name: terraform-plan-dev-network
+              path: terraform/environments/dev/network/tfplan
+              retention-days: 1
+
+          - name: Terraform Plan Summary
+            shell: bash
+            run: |
+              terraform show -json tfplan | jq -r '
+                [.resource_changes[]?.change.actions] |
+                {
+                  create: map(select(index("create"))) | length,
+                  update: map(select(index("update"))) | length,
+                  delete: map(select(index("delete"))) | length
+                } |
+                "### DEV Network - Terraform Plan\n\n" +
+                "| Action | Resources |\n" +
+                "|---|---:|\n" +
+                "| Create | \(.create) |\n" +
+                "| Update | \(.update) |\n" +
+                "| Delete | \(.delete) |\n"
+              ' >> "$GITHUB_STEP_SUMMARY"
+
+          - name: Terraform Apply
+            id: apply
+            run: terraform apply -input=false tfplan
+
+          - name: Verify Network Outputs
+            id: outputs
+            run: |
+              terraform output vpc_id
+              terraform output public_subnet_ids
+              terraform output private_subnet_ids
+
+
+
+    deploy-application:
+        name: Deploy Application
+        needs: deploy-network
+        runs-on: ubuntu-latest
+
+        defaults:
+          run:
+            working-directory: terraform/environments/dev/application
+
+        steps:
+          - name: Checkout repository
+            uses: actions/checkout@v4
+
+          - name: Setup Terraform
+            uses: hashicorp/setup-terraform@v3
+            with:
+              terraform_version: "1.17.1"
+
+          - name: Configure AWS Credentials
+            uses: aws-actions/configure-aws-credentials@v4
+            with:
+              aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+              aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+              aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+              aws-region: us-east-1
+
+          - name: Terraform Init
+            id: init
+            run: terraform init -input=false
+
+          - name: Terraform Plan
+            id: plan
+            run: terraform plan -input=false -out=tfplan
+
+          - name: Upload Terraform Plan
+            uses: actions/upload-artifact@v4
+            with:
+              name: terraform-plan-dev-application
+              path: terraform/environments/dev/application/tfplan
+              retention-days: 1
+
+          - name: Terraform Plan Summary
+            shell: bash
+            run: |
+              terraform show -json tfplan | jq -r '
+                [.resource_changes[]?.change.actions] |
+                {
+                  create: map(select(index("create"))) | length,
+                  update: map(select(index("update"))) | length,
+                  delete: map(select(index("delete"))) | length
+                } |
+                "### DEV Application - Terraform Plan\n\n" +
+                "| Action | Resources |\n" +
+                "|---|---:|\n" +
+                "| Create | \(.create) |\n" +
+                "| Update | \(.update) |\n" +
+                "| Delete | \(.delete) |\n"
+              ' >> "$GITHUB_STEP_SUMMARY"
+
+          - name: Terraform Apply
+            id: apply
+            run: terraform apply -input=false tfplan
+
+          - name: Verify Application Outputs
+            id: outputs
+            run: terraform output
