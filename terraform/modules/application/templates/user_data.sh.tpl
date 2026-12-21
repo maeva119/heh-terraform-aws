@@ -10,7 +10,6 @@ cat > /usr/share/nginx/html/index.html <<'EOF'
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
 <title>HEH | Infrastructure as Code</title>
 
 <style>
@@ -21,83 +20,103 @@ cat > /usr/share/nginx/html/index.html <<'EOF'
 body {
     margin: 0;
     min-height: 100vh;
-    font-family: 'Segoe UI', Arial, sans-serif;
-    background: linear-gradient(135deg, #0f172a, #1e293b);
-    color: #f8fafc;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background-color: #f8fafc;
+    color: #1e293b;
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 25px;
+    padding: 24px;
 }
 
 .container {
     width: 100%;
-    max-width: 850px;
-    padding: 50px;
-    background: rgba(255,255,255,0.05);
-    border: 1px solid rgba(255,255,255,0.1);
-    border-radius: 20px;
-    text-align: center;
-    box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+    max-width: 720px;
+    padding: 40px;
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
 }
 
 .badge {
-    display: inline-block;
-    padding: 10px 20px;
-    border-radius: 30px;
-    background: rgba(34,197,94,0.15);
-    color: #4ade80;
-    font-weight: bold;
-    letter-spacing: 2px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 12px;
+    border-radius: 4px;
+    background-color: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    color: #334155;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+}
+
+.dot {
+    width: 8px;
+    height: 8px;
+    background-color: #16a34a;
+    border-radius: 50%;
 }
 
 h1 {
-    font-size: clamp(30px, 5vw, 48px);
-    margin: 30px 0 15px;
+    font-size: clamp(24px, 4vw, 32px);
+    font-weight: 600;
+    margin: 20px 0 12px;
+    color: #0f172a;
 }
 
 h1 span {
-    color: #38bdf8;
+    color: #475569;
+    font-weight: 400;
 }
 
 .subtitle {
-    color: #94a3b8;
-    font-size: 18px;
-    line-height: 1.7;
+    color: #475569;
+    font-size: 15px;
+    line-height: 1.6;
+    margin: 0;
 }
 
 .cards {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
-    gap: 20px;
-    margin-top: 40px;
+    gap: 16px;
+    margin-top: 32px;
 }
 
 .card {
-    background: rgba(255,255,255,0.05);
-    padding: 25px;
-    border-radius: 12px;
-    border: 1px solid rgba(255,255,255,0.08);
+    background-color: #f8fafc;
+    padding: 20px;
+    border-radius: 6px;
+    border: 1px solid #e2e8f0;
 }
 
 .card h3 {
-    color: #38bdf8;
-    margin-top: 0;
+    color: #0f172a;
+    font-size: 15px;
+    font-weight: 600;
+    margin: 0 0 6px;
 }
 
 .card p {
-    color: #cbd5e1;
+    color: #64748b;
+    font-size: 14px;
+    margin: 0;
 }
 
 footer {
-    margin-top: 40px;
-    color: #94a3b8;
-    font-size: 14px;
+    margin-top: 32px;
+    padding-top: 20px;
+    border-top: 1px solid #e2e8f0;
+    color: #64748b;
+    font-size: 13px;
+    line-height: 1.5;
 }
 
 @media (max-width: 600px) {
     .container {
-        padding: 25px;
+        padding: 24px;
     }
 
     .cards {
@@ -112,14 +131,15 @@ footer {
 <div class="container">
 
     <div class="badge">
-        DEV &#9679; ONLINE
+        <span class="dot"></span>
+        DEV · ONLINE
     </div>
 
-    <h1>HEH <span>Infrastructure as Code</span></h1>
+    <h1>HEH <span>| Infrastructure as Code</span></h1>
 
     <p class="subtitle">
-        Infrastructure AWS automatisee avec Terraform.<br>
-        Deploiement d'une application Nginx sur Amazon EC2.
+        Infrastructure AWS automatisée avec Terraform.<br>
+        Déploiement d'une application Nginx sur Amazon EC2.
     </p>
 
     <div class="cards">
@@ -147,7 +167,7 @@ footer {
     </div>
 
     <footer>
-        Projet HEH | Environnement DEV<br>
+        Projet HEH · Environnement DEV<br>
         CHEDJOU WOKAM Ange
     </footer>
 
