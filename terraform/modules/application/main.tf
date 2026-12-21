@@ -92,6 +92,7 @@ resource "aws_lb" "application" {
   #checkov:skip=CKV_AWS_91:STAGING is an educational environment without an access-log archive.
   #checkov:skip=CKV_AWS_150:STAGING resources must remain destroyable in the training lab.
   #checkov:skip=CKV2_AWS_28:WAF is outside this educational environment's approved cost scope.
+  #checkov:skip=CKV2_AWS_20:No publicly valid TLS domain or certificate is available for this educational environment.
   name                       = "${var.project_name}-${var.environment}-app-alb"
   internal                   = false
   load_balancer_type         = "application"
@@ -103,6 +104,7 @@ resource "aws_lb" "application" {
 resource "aws_lb_target_group" "application" {
   count = var.enable_public_load_balancer ? 1 : 0
 
+  #checkov:skip=CKV_AWS_378:HTTP is retained between the ALB and application under the accepted policy exception.
   name        = "${var.project_name}-${var.environment}-app-tg"
   port        = 80
   protocol    = "HTTP"
@@ -127,8 +129,6 @@ resource "aws_lb_listener" "application" {
   count = var.enable_public_load_balancer ? 1 : 0
 
   #checkov:skip=CKV_AWS_2:No TLS certificate or domain is configured for this educational HTTP-only application.
-  #checkov:skip=CKV2_AWS_20:No publicly valid TLS domain/certificate is available for this educational STAGING environment.
-  #checkov:skip=CKV_AWS_378:HTTP is retained for the educational application under an accepted policy exception.
   #checkov:skip=CKV_AWS_103:No HTTPS listener or TLS policy is configured without a public certificate.
   load_balancer_arn = aws_lb.application[0].arn
   port              = 80
