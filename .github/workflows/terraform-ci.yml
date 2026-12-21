@@ -235,7 +235,7 @@ jobs:
             }
 
   all-green:
-    name: CI summary
+    name: check
     if: always()
     needs:
       - terraform-check
