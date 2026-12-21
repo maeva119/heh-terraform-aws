@@ -475,7 +475,8 @@ Le workflow `.github/workflows/terraform-ci.yml` s'exécute sur les Pull Request
 Les identifiants AWS temporaires et la clé Infracost doivent rester dans les GitHub
 Secrets (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` et
 `INFRACOST_API_KEY`). Ne jamais les inscrire dans le dépôt ou dans un commentaire.
-L'initialisation CI utilise les fichiers `.terraform.lock.hcl` en lecture seule.
+Les fichiers `.terraform.lock.hcl` incluent les checksums Linux des runners GitHub et
+Windows pour le développement local ; l'initialisation CI les utilise en lecture seule.
 
 L'application Infracost peut signaler des politiques externes qui contredisent
 l'architecture imposée, notamment le type `t3.micro` et l'adresse IPv4 publique. Ces

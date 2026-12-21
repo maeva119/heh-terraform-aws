@@ -499,6 +499,34 @@ différent de l'initiateur.
   rétablir la condition PROD uniquement. L'approbation de Pull Request au merge est un
   contrôle distinct et a déjà été testée.
 
+## Intervention 29 : Correction des checksums Terraform en CI
+
+**Problème :**
+Les quatre jobs Terraform échouaient sur `terraform validate` avec un message indiquant
+que le provider AWS 6.75.0 installé ne correspondait pas aux checksums du lockfile.
+
+**Cause identifiée :**
+Les lockfiles avaient été initialisés depuis Windows et ne contenaient pas le hash `h1`
+spécifique au provider `linux_amd64` utilisé par les runners GitHub.
+
+**Correction :**
+Ajout des checksums officiels pour `linux_amd64` et `windows_amd64` dans chacun des
+quatre lockfiles, sans changer la version du provider. La CI conserve `-lockfile=readonly`.
+
+**Vérifications :**
+
+- `terraform fmt -check -recursive terraform` passe.
+- Pour les composants réseau et application de DEV et STAGING, les commandes suivantes
+  passent :
+
+  ```bash
+  terraform init -backend=false -input=false -lockfile=readonly
+  terraform validate
+  ```
+
+- Le run GitHub doit être relancé après le push pour confirmer le correctif sur les runners
+  Linux.
+
 # BILAN DE L'UTILISATION DE L'IA
 
 L'IA a été utilisée pour :
