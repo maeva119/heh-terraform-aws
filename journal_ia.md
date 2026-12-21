@@ -567,7 +567,15 @@ AMI Amazon Linux 2023 ARM64. Un ALB public dans les sous-réseaux publics reçoi
 HTTP et le transmet à Nginx ; le groupe de sécurité de l'instance n'autorise ce trafic
 que depuis celui de l'ALB. DEV conserve son architecture existante.
 
-L'URL de l'application est exposée par la sortie Terraform `application_url`.
+Le domaine fourni (`staging.tf.lan`) n'étant pas publiquement validable, aucun certificat
+ACM public ne peut être demandé. Le listener reste en HTTP par exception ; les contrôles
+Checkov relatifs à HTTPS, WAF, aux journaux d'accès et à la protection contre la
+suppression sont explicitement ignorés pour STAGING. L'issue Infracost ELB.1 doit être
+dismissed/snoozed via le commentaire `@infracost help` sur la PR.
+
+L'URL de l'application est exposée par la sortie Terraform `application_url`. Le dernier
+rapport Infracost chiffre l'ajout de STAGING à environ 64 $/mois avant trafic variable,
+dont environ 32 $ pour l'application et 33 $ pour la NAT Gateway.
 
 **Vérifications :**
 

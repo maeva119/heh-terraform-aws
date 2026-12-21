@@ -490,6 +490,12 @@ L'instance utilise `t4g.small` et une AMI Amazon Linux 2023 ARM64. L'ALB répart
 trafic vers Nginx sur l'instance ; l'accès sortant de cette dernière passe par la NAT
 Gateway. L'URL d'accès est disponible avec `terraform output -raw application_url`.
 
+Faute de domaine public validable pour ACM, le listener STAGING reste en HTTP. Les
+contrôles Infracost/Checkov qui exigent HTTPS, WAF, journaux d'accès ou protection contre
+la suppression font l'objet d'exceptions explicites pour cet environnement éducatif.
+Cette exception ne convient pas à PROD ; une exposition de production exige un domaine,
+TLS et les contrôles de sécurité correspondants.
+
 ### Déploiement continu — Fiche 4
 
 Le workflow `.github/workflows/terraform-cd.yml` se déclenche après un push sur `main`.
