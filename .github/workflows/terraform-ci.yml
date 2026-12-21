@@ -18,6 +18,7 @@ jobs:
       matrix:
         environment:
           - dev
+          - staging
         component:
           - network
           - application
@@ -56,7 +57,7 @@ jobs:
 
       - name: Terraform Init
         id: init
-        run: terraform init -input=false
+        run: terraform init -input=false -lockfile=readonly
 
       - name: Terraform Validate
         id: validate
@@ -217,7 +218,11 @@ jobs:
               issue_number,
               per_page: 100,
             });
-            const existing = comments.find((comment) => comment.body?.includes(marker));
+            const existing = comments.find(
+              (comment) =>
+                comment.body?.includes(marker) &&
+                comment.body?.includes(`## Terraform CI — \`${componentPath}\``),
+            );
             if (existing) {
               await github.rest.issues.updateComment({
                 owner,

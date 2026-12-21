@@ -17,3 +17,8 @@ variable "instance_type" {
   description = "Type de l'instance EC2"
   type        = string
 }
+
+variable "state_bucket" {
+  description = "Bucket S3 contenant l'etat Terraform du reseau"
+  type        = string
+}

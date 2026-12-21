@@ -5,140 +5,213 @@ on:
     branches:
       - main
 
+concurrency:
+  group: terraform-cd-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
 jobs:
-    deploy-network:
-        name: Deploy Network
-        runs-on: ubuntu-latest
+  deploy-network:
+    name: Deploy Network (${{ matrix.environment }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    strategy:
+      fail-fast: false
+      matrix:
+        environment:
+          - dev
+          - staging
 
-        defaults:
-          run:
-            working-directory: terraform/environments/dev/network
-        steps:
-          - name: Checkout repository
-            uses: actions/checkout@v4
+    defaults:
+      run:
+        working-directory: terraform/environments/${{ matrix.environment }}/network
 
-          - name: Setup Terraform
-            uses: hashicorp/setup-terraform@v3
-            with:
-              terraform_version: "1.17.1"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-          - name: Configure AWS Credentials
-            uses: aws-actions/configure-aws-credentials@v4
-            with:
-              aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-              aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-              aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
-              aws-region: us-east-1
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.17.1"
 
-          - name: Terraform Init
-            id: init
-            run: terraform init -input=false
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: us-east-1
 
-          - name: Terraform Plan
-            id: plan
-            run: terraform plan -input=false -out=tfplan
+      - name: Terraform Init
+        id: init
+        run: terraform init -input=false -lockfile=readonly
 
-          - name: Upload Terraform Plan
-            uses: actions/upload-artifact@v4
-            with:
-              name: terraform-plan-dev-network
-              path: terraform/environments/dev/network/tfplan
-              retention-days: 1
+      - name: Terraform Plan
+        id: plan
+        run: terraform plan -input=false -out=tfplan
 
-          - name: Terraform Plan Summary
-            shell: bash
-            run: |
-              terraform show -json tfplan | jq -r '
-                [.resource_changes[]?.change.actions] |
-                {
-                  create: map(select(index("create"))) | length,
-                  update: map(select(index("update"))) | length,
-                  delete: map(select(index("delete"))) | length
-                } |
-                "### DEV Network - Terraform Plan\n\n" +
-                "| Action | Resources |\n" +
-                "|---|---:|\n" +
-                "| Create | \(.create) |\n" +
-                "| Update | \(.update) |\n" +
-                "| Delete | \(.delete) |\n"
-              ' >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload Terraform Plan
+        id: upload_plan
+        uses: actions/upload-artifact@v4
+        with:
+          name: terraform-plan-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.environment }}-network
+          path: terraform/environments/${{ matrix.environment }}/network/tfplan
+          retention-days: 1
 
-          - name: Terraform Apply
-            id: apply
-            run: terraform apply -input=false tfplan
+      - name: Terraform Plan Summary
+        shell: bash
+        run: |
+          terraform show -json tfplan | jq -r '
+            [.resource_changes[]?.change.actions] |
+            {
+              create: map(select(index("create"))) | length,
+              update: map(select(index("update"))) | length,
+              delete: map(select(index("delete"))) | length
+            } |
+            "### ${{ matrix.environment }} Network - Terraform Plan\n\n" +
+            "| Action | Resources |\n" +
+            "|---|---:|\n" +
+            "| Create | \(.create) |\n" +
+            "| Update | \(.update) |\n" +
+            "| Delete | \(.delete) |\n"
+          ' >> "$GITHUB_STEP_SUMMARY"
 
-          - name: Verify Network Outputs
-            id: outputs
-            run: |
-              terraform output vpc_id
-              terraform output public_subnet_ids
-              terraform output private_subnet_ids
+      - name: Await production deployment approval
+        if: matrix.environment == 'prod'
+        timeout-minutes: 60
+        uses: trstringer/manual-approval@v1
+        with:
+          secret: ${{ github.token }}
+          approvers: ${{ vars.PROD_APPROVERS }}
+          minimum-approvals: 1
+          exclude-workflow-initiator-as-approver: true
+          fail-on-denial: true
+          issue-title: Approve Terraform PROD network deployment
+          issue-body: |
+            Approve or deny the PROD network deployment.
 
+            Commit: `${{ github.sha }}`
+            Plan artifact: [download Terraform plan](${{ steps.upload_plan.outputs.artifact-url }})
+            Workflow run and artifact: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
+      - name: Terraform Apply
+        id: apply
+        run: terraform apply -input=false tfplan
 
-    deploy-application:
-        name: Deploy Application
-        needs: deploy-network
-        runs-on: ubuntu-latest
+      - name: Verify Network Outputs
+        id: outputs
+        run: |
+          {
+            echo "### ${{ matrix.environment }} Network Deployment Outputs"
+            echo
+            echo '```text'
+            terraform output
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
-        defaults:
-          run:
-            working-directory: terraform/environments/dev/application
+  deploy-application:
+    name: Deploy Application (${{ matrix.environment }})
+    needs: deploy-network
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    strategy:
+      fail-fast: false
+      matrix:
+        environment:
+          - dev
+          - staging
 
-        steps:
-          - name: Checkout repository
-            uses: actions/checkout@v4
+    defaults:
+      run:
+        working-directory: terraform/environments/${{ matrix.environment }}/application
 
-          - name: Setup Terraform
-            uses: hashicorp/setup-terraform@v3
-            with:
-              terraform_version: "1.17.1"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-          - name: Configure AWS Credentials
-            uses: aws-actions/configure-aws-credentials@v4
-            with:
-              aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-              aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-              aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
-              aws-region: us-east-1
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.17.1"
 
-          - name: Terraform Init
-            id: init
-            run: terraform init -input=false
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: us-east-1
 
-          - name: Terraform Plan
-            id: plan
-            run: terraform plan -input=false -out=tfplan
+      - name: Terraform Init
+        id: init
+        run: terraform init -input=false -lockfile=readonly
 
-          - name: Upload Terraform Plan
-            uses: actions/upload-artifact@v4
-            with:
-              name: terraform-plan-dev-application
-              path: terraform/environments/dev/application/tfplan
-              retention-days: 1
+      - name: Terraform Plan
+        id: plan
+        run: terraform plan -input=false -out=tfplan
 
-          - name: Terraform Plan Summary
-            shell: bash
-            run: |
-              terraform show -json tfplan | jq -r '
-                [.resource_changes[]?.change.actions] |
-                {
-                  create: map(select(index("create"))) | length,
-                  update: map(select(index("update"))) | length,
-                  delete: map(select(index("delete"))) | length
-                } |
-                "### DEV Application - Terraform Plan\n\n" +
-                "| Action | Resources |\n" +
-                "|---|---:|\n" +
-                "| Create | \(.create) |\n" +
-                "| Update | \(.update) |\n" +
-                "| Delete | \(.delete) |\n"
-              ' >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload Terraform Plan
+        id: upload_plan
+        uses: actions/upload-artifact@v4
+        with:
+          name: terraform-plan-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.environment }}-application
+          path: terraform/environments/${{ matrix.environment }}/application/tfplan
+          retention-days: 1
 
-          - name: Terraform Apply
-            id: apply
-            run: terraform apply -input=false tfplan
+      - name: Terraform Plan Summary
+        shell: bash
+        run: |
+          terraform show -json tfplan | jq -r '
+            [.resource_changes[]?.change.actions] |
+            {
+              create: map(select(index("create"))) | length,
+              update: map(select(index("update"))) | length,
+              delete: map(select(index("delete"))) | length
+            } |
+            "### ${{ matrix.environment }} Application - Terraform Plan\n\n" +
+            "| Action | Resources |\n" +
+            "|---|---:|\n" +
+            "| Create | \(.create) |\n" +
+            "| Update | \(.update) |\n" +
+            "| Delete | \(.delete) |\n"
+          ' >> "$GITHUB_STEP_SUMMARY"
 
-          - name: Verify Application Outputs
-            id: outputs
-            run: terraform output
+      - name: Await production deployment approval
+        if: matrix.environment == 'prod'
+        timeout-minutes: 60
+        uses: trstringer/manual-approval@v1
+        with:
+          secret: ${{ github.token }}
+          approvers: ${{ vars.PROD_APPROVERS }}
+          minimum-approvals: 1
+          exclude-workflow-initiator-as-approver: true
+          fail-on-denial: true
+          issue-title: Approve Terraform PROD application deployment
+          issue-body: |
+            Approve or deny the PROD application deployment.
+
+            Commit: `${{ github.sha }}`
+            Plan artifact: [download Terraform plan](${{ steps.upload_plan.outputs.artifact-url }})
+            Workflow run and artifact: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+      - name: Terraform Apply
+        id: apply
+        run: terraform apply -input=false tfplan
+
+      - name: Verify Application Outputs
+        id: outputs
+        run: |
+          {
+            echo "### ${{ matrix.environment }} Application Deployment Outputs"
+            echo
+            echo '```text'
+            terraform output
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -5,7 +5,7 @@
 **Auteur :** CHEDJOU WOKAM Ange  
 **Projet :** Infrastructure AWS avec Terraform et GitHub Actions  
 **Assistant utilisé :** Microsoft Copilot  
-**Fiches concernées :** 1 et 2
+**Fiches concernées :** 1 à 4
 
 ## Objectif du journal
 
@@ -421,7 +421,7 @@ synthèse `alls-green`.
 
 - Le workflow vérifie `network` et `application` pour l'environnement DEV.
 - Les rapports Checkov, Infracost et Terraform Plan sont présentés dans le commentaire.
-- Le job `CI summary` résume l'état des jobs CI et doit être le statut de référence.
+- Le job de synthèse `check` (`alls-green`) résume l'état des jobs CI et doit être le statut de référence.
 - Le dossier `.external_modules/` généré par Checkov est ignoré par Git.
 - Le README décrit maintenant la CI et l'avancement.
 
@@ -436,6 +436,69 @@ l'adresse IPv4 publique, deux paramètres imposés par l'architecture du projet.
 doivent pas être changés sans accord de l'enseignant ; cette divergence doit être
 expliquée au jalon.
 
+# FICHE 4 : DÉPLOIEMENT CONTINU ET STAGING
+
+## Intervention 26 : Extension de la CI à STAGING
+
+**Demande :**
+Étendre les contrôles CI aux composants réseau et application de STAGING.
+
+**Aide IA :**
+Mise à jour de la matrice d'environnement, utilisation des lockfiles en lecture seule et
+correction de l'identification des commentaires PR afin que chaque environnement et
+composant conserve son propre résultat.
+
+**Vérifications :**
+
+- Analyse syntaxique des workflows YAML.
+- `terraform fmt -check -recursive terraform`.
+- `terraform init -backend=false` et `terraform validate` pour les quatre composants DEV
+  et STAGING.
+- Le run GitHub de la branche reste à effectuer après le push.
+
+## Intervention 27 : Configuration Terraform STAGING
+
+**Demande :**
+Ajouter les composants réseau et application STAGING en réutilisant le code existant.
+
+**Aide IA :**
+Ajout des racines Terraform STAGING, des paramètres propres à l'environnement et des
+lockfiles de providers. Le bucket S3 configuré est le nom déjà présent dans le script
+d'amorçage du dépôt : `heh-ange-chedjou-tfstate-staging-2026`. La configuration
+Application lit désormais le bucket d'état réseau depuis `state_bucket`.
+
+Le Security Group a également été aligné sur l'architecture : HTTP uniquement en entrée
+et trafic sortant autorisé. L'exception Checkov correspondante est documentée dans le
+code.
+
+**Vérifications :**
+
+Les configurations ont passé `terraform validate`. Aucun `terraform plan`, `apply`, test
+HTTP ni déploiement AWS n'a été exécuté dans cette intervention.
+
+## Intervention 28 : Workflow CD et approbation PROD
+
+**Demande :**
+Adapter le déploiement continu à DEV et STAGING, préparer la garde d'approbation PROD
+et conserver la traçabilité du plan.
+
+**Aide IA :**
+Mise à jour du workflow déclenché sur `main` : réseau avant application, plan présenté au
+résumé, artefact de plan conservé un jour, application du même plan, outputs dans le
+résumé et sérialisation des exécutions. L'étape `trstringer/manual-approval` ne s'exécute
+que si l'environnement vaut `prod`, avec un délai de 60 minutes et un approbateur
+différent de l'initiateur.
+
+**À configurer ou vérifier :**
+
+- Définir la variable GitHub `PROD_APPROVERS` avant d'ajouter PROD au pipeline.
+- Après push/merge, vérifier les runs CI/CD et le déploiement STAGING.
+- Vérifier l'accès HTTP à Nginx et détruire les ressources STAGING après collecte des
+  preuves.
+- Tester l'action d'approbation CD avec une condition temporairement forcée, puis
+  rétablir la condition PROD uniquement. L'approbation de Pull Request au merge est un
+  contrôle distinct et a déjà été testée.
+
 # BILAN DE L'UTILISATION DE L'IA
 
 L'IA a été utilisée pour :
@@ -449,10 +512,13 @@ L'IA a été utilisée pour :
 - Préparer les commandes de vérification
 - Structurer la documentation
 
-Les opérations AWS et Git ont été exécutées
-par l'utilisateur dans son propre environnement.
+Les opérations AWS (plan réel, apply, vérification HTTP et destruction) restent à
+effectuer par l'utilisateur dans son propre environnement. L'IA a créé la branche locale
+`feature/fiche-4-cd-security` et modifié les fichiers du dépôt, mais n'a effectué ni push,
+ni Pull Request, ni merge.
 
-Les résultats ont été vérifiés à partir des sorties
-Terraform, AWS CLI, Git et curl.
-
-L'IA n'a pas exécuté directement les déploiements AWS.
+Les vérifications locales de cette intervention ont porté sur Terraform :
+`terraform fmt -check -recursive terraform`, `terraform init -backend=false`,
+`terraform validate`, l'analyse syntaxique YAML et l'ordre des étapes du workflow.
+Aucun run GitHub Actions, Checkov/Infracost distant ni déploiement AWS n'a été exécuté
+pour cette branche.
