@@ -467,10 +467,16 @@ Le workflow `.github/workflows/terraform-ci.yml` s'exécute sur les Pull Request
 
 - formatage Terraform, initialisation et validation ;
 - analyse Checkov et estimation Infracost ;
-- plan Terraform pour chaque composant ;
+- plan Terraform pour les composants dont les états distants requis sont disponibles ;
 - commentaires de résultats séparés par environnement et composant, y compris si une
   étape échoue ;
 - statut final `check` (`alls-green`), qui échoue si un job CI échoue.
+
+Lors du premier passage avant le déploiement STAGING, le plan de son composant
+`application` est explicitement ignoré si l'état S3 de `network` n'existe pas encore.
+Le commentaire de PR indique cette raison. Les erreurs d'accès au bucket ou à AWS
+restent bloquantes. Après le premier déploiement CD du réseau STAGING, les prochains
+runs CI peuvent aussi planifier l'application.
 
 Les identifiants AWS temporaires et la clé Infracost doivent rester dans les GitHub
 Secrets (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` et

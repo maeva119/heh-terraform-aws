@@ -527,6 +527,29 @@ quatre lockfiles, sans changer la version du provider. La CI conserve `-lockfile
 - Le run GitHub doit être relancé après le push pour confirmer le correctif sur les runners
   Linux.
 
+## Intervention 30 : Bootstrap de l'état réseau STAGING en CI
+
+**Problème :**
+Le job CI `STAGING/application` échouait pendant Terraform Plan, car
+`terraform_remote_state` ne trouvait pas encore `network/terraform.tfstate`. C'est
+attendu avant le premier merge : le CD ne crée cet état qu'après la fusion dans `main`.
+
+**Correction :**
+Le workflow vérifie l'existence du bucket puis de l'objet d'état réseau STAGING. Si
+l'objet n'existe pas encore, il saute uniquement le plan de `STAGING/application` et
+l'indique dans le commentaire PR. Les autres contrôles continuent. Une erreur de
+permission ou tout autre échec AWS reste bloquant ; les autres environnements et
+composants ne changent pas.
+
+Après le premier déploiement CD du réseau STAGING, les futurs runs CI doivent planifier
+l'application normalement.
+
+**Vérifications :**
+
+- Analyse YAML et syntaxe Bash de l'étape de contrôle.
+- Tests locaux avec des réponses S3 simulées : état présent, état absent et accès refusé.
+- Le run GitHub doit être relancé après le push pour vérifier le bootstrap réel.
+
 # BILAN DE L'UTILISATION DE L'IA
 
 L'IA a été utilisée pour :
