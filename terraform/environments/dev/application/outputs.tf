@@ -12,3 +12,8 @@ output "instance_id" {
   description = "Identifiant EC2"
   value       = module.application.instance_id
 }
+
+output "application_url" {
+  description = "URL HTTP publique de l'application"
+  value       = module.application.application_url
+}

@@ -21,7 +21,11 @@ module "application" {
 
   vpc_id = data.terraform_remote_state.network.outputs.vpc_id
 
-  subnet_id = data.terraform_remote_state.network.outputs.public_subnet_ids[0]
+  subnet_id         = data.terraform_remote_state.network.outputs.public_subnet_ids[0]
+  public_subnet_ids = data.terraform_remote_state.network.outputs.public_subnet_ids
+
+  associate_public_ip_address = true
+  enable_public_load_balancer = false
 
   ami_id = data.aws_ami.amazon_linux.id
 }

@@ -1,5 +1,5 @@
 aws_region    = "us-east-1"
 project_name  = "heh"
 environment   = "staging"
-instance_type = "t3.small"
+instance_type = "t4g.small"
 state_bucket  = "heh-ange-chedjou-tfstate-staging-2026"

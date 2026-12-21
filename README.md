@@ -484,10 +484,11 @@ Secrets (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` et
 Les fichiers `.terraform.lock.hcl` incluent les checksums Linux des runners GitHub et
 Windows pour le développement local ; l'initialisation CI les utilise en lecture seule.
 
-L'application Infracost peut signaler des politiques externes qui contredisent
-l'architecture imposée, notamment le type `t3.micro` et l'adresse IPv4 publique. Ces
-paramètres ne doivent pas être modifiés pour faire taire une alerte sans validation de
-l'enseignant ; l'écart doit être expliqué et traité avec lui.
+En STAGING, l'application reste accessible en HTTP depuis Internet via un ALB public,
+tandis que l'instance EC2 est placée dans un sous-réseau privé sans IPv4 publique.
+L'instance utilise `t4g.small` et une AMI Amazon Linux 2023 ARM64. L'ALB répartit le
+trafic vers Nginx sur l'instance ; l'accès sortant de cette dernière passe par la NAT
+Gateway. L'URL d'accès est disponible avec `terraform output -raw application_url`.
 
 ### Déploiement continu — Fiche 4
 

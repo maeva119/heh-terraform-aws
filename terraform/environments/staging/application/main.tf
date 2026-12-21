@@ -21,7 +21,11 @@ module "application" {
 
   vpc_id = data.terraform_remote_state.network.outputs.vpc_id
 
-  subnet_id = data.terraform_remote_state.network.outputs.public_subnet_ids[0]
+  subnet_id         = data.terraform_remote_state.network.outputs.private_subnet_ids[0]
+  public_subnet_ids = data.terraform_remote_state.network.outputs.public_subnet_ids
+
+  associate_public_ip_address = false
+  enable_public_load_balancer = true
 
   ami_id = data.aws_ami.amazon_linux.id
 }
@@ -32,12 +36,12 @@ data "aws_ami" "amazon_linux" {
 
   filter {
     name   = "name"
-    values = ["al2023-ami-2023.*-x86_64"]
+    values = ["al2023-ami-2023.*-arm64"]
   }
 
   filter {
     name   = "architecture"
-    values = ["x86_64"]
+    values = ["arm64"]
   }
 
   filter {

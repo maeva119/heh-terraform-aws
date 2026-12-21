@@ -550,6 +550,32 @@ l'application normalement.
 - Tests locaux avec des réponses S3 simulées : état présent, état absent et accès refusé.
 - Le run GitHub doit être relancé après le push pour vérifier le bootstrap réel.
 
+## Intervention 31 : Conformité aux politiques Infracost en STAGING
+
+**Problème :**
+Le check Infracost Cloud bloquait la PR sur deux politiques pour
+`module.application.aws_instance.app_instance` :
+
+- FinOps : remplacer `t3.small` par une instance Graviton `t4g.small`.
+- Sécurité : ne pas associer d'adresse IPv4 publique à l'instance EC2.
+
+Le service Nginx doit toutefois rester accessible depuis Internet.
+
+**Correction :**
+L'instance STAGING passe dans un sous-réseau privé, sans IP publique, et utilise une
+AMI Amazon Linux 2023 ARM64. Un ALB public dans les sous-réseaux publics reçoit le trafic
+HTTP et le transmet à Nginx ; le groupe de sécurité de l'instance n'autorise ce trafic
+que depuis celui de l'ALB. DEV conserve son architecture existante.
+
+L'URL de l'application est exposée par la sortie Terraform `application_url`.
+
+**Vérifications :**
+
+- `terraform fmt -check -recursive terraform`.
+- `terraform init` et `terraform validate` pour les composants application DEV et STAGING.
+- Checkov sur les deux composants application.
+- Le résultat final du check Infracost Cloud reste à confirmer sur le run GitHub.
+
 # BILAN DE L'UTILISATION DE L'IA
 
 L'IA a été utilisée pour :
