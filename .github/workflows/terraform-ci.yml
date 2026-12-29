@@ -89,11 +89,24 @@ jobs:
             --out-file "$INFRACOST_REPORT"
           cat "$INFRACOST_REPORT"
 
-      - name: Check STAGING network state
-        id: staging_network_state
-        if: matrix.environment == 'staging' && matrix.component == 'application'
+      - name: Check network state outputs
+        id: network_state
+        if: matrix.component == 'application'
+        env:
+          NETWORK_ENVIRONMENT: ${{ matrix.environment }}
         run: |
-          bucket="heh-ange-chedjou-tfstate-staging-2026"
+          case "$NETWORK_ENVIRONMENT" in
+            dev)
+              bucket="heh-ange-chedjou-tfstate-dev-2026"
+              ;;
+            staging)
+              bucket="heh-ange-chedjou-tfstate-staging-2026"
+              ;;
+            *)
+              echo "::error::Unsupported environment: $NETWORK_ENVIRONMENT"
+              exit 1
+              ;;
+          esac
           key="network/terraform.tfstate"
           aws s3api head-bucket --bucket "$bucket"
 
@@ -108,7 +121,7 @@ jobs:
             aws s3api get-object --bucket "$bucket" --key "$key" "$state_file" >/dev/null
 
             if ! jq -e 'type == "object" and (.outputs | type == "object")' "$state_file" >/dev/null; then
-              echo "::error::STAGING network state is not valid Terraform state."
+              echo "::error::${NETWORK_ENVIRONMENT} network state is not valid Terraform state."
               exit 1
             fi
 
@@ -120,14 +133,14 @@ jobs:
                 and ($outputs.private_subnet_ids.value | nonempty_array)
                 and ($outputs.public_subnet_ids.value | nonempty_array)
             ' "$state_file" >/dev/null; then
-              echo "available=true" >> "$GITHUB_OUTPUT"
+              echo "ready=true" >> "$GITHUB_OUTPUT"
             else
-              echo "available=false" >> "$GITHUB_OUTPUT"
-              echo "::notice::STAGING network state exists but its required outputs are not available; the application plan will be skipped until the network CD deployment refreshes the state."
+              echo "ready=outputs_missing" >> "$GITHUB_OUTPUT"
+              echo "::notice::${NETWORK_ENVIRONMENT} network state exists but does not contain the required outputs; the application plan will run after the network deployment records them."
             fi
           elif [[ "$error" == *"(404)"* || "$error" == *"Not Found"* || "$error" == *"NoSuchKey"* ]]; then
-            echo "available=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::STAGING network state does not exist yet; the application plan will be skipped until the first CD deployment."
+            echo "ready=state_missing" >> "$GITHUB_OUTPUT"
+            echo "::notice::${NETWORK_ENVIRONMENT} network state does not exist yet; the application plan will run after the network deployment."
           else
             printf '%s\n' "$error" >&2
             exit "$status"
@@ -136,9 +149,8 @@ jobs:
       - name: Terraform Plan
         id: plan
         if: >-
-          matrix.environment != 'staging' ||
           matrix.component != 'application' ||
-          steps.staging_network_state.outputs.available == 'true'
+          steps.network_state.outputs.ready == 'true'
         run: terraform plan -out=tfplan -input=false -no-color
 
       - name: Render Terraform Plan
@@ -161,7 +173,7 @@ jobs:
           CHECKOV_STATUS: ${{ steps.checkov.outcome }}
           INFRACOST_SETUP_STATUS: ${{ steps.infracost_setup.outcome }}
           INFRACOST_STATUS: ${{ steps.infracost.outcome }}
-          STAGING_NETWORK_STATE: ${{ steps.staging_network_state.outputs.available }}
+          NETWORK_STATE_READY: ${{ steps.network_state.outputs.ready }}
           PLAN_STATUS: ${{ steps.plan.outcome }}
           SHOW_STATUS: ${{ steps.show.outcome }}
           CHECKOV_REPORT: ${{ runner.temp }}/checkov-${{ matrix.environment }}-${{ matrix.component }}.json
@@ -224,12 +236,16 @@ jobs:
               ['Checkov security scan', process.env.CHECKOV_STATUS],
               ['Infracost setup', process.env.INFRACOST_SETUP_STATUS],
               ['Infracost breakdown', process.env.INFRACOST_STATUS],
-              ...(process.env.STAGING_NETWORK_STATE
+              ...(process.env.COMPONENT === 'application'
                 ? [[
-                    'STAGING network state',
-                    process.env.STAGING_NETWORK_STATE === 'true'
+                    `${process.env.ENVIRONMENT} network outputs`,
+                    process.env.NETWORK_STATE_READY === 'true'
                       ? '✅ available'
-                      : '⏭️ not ready; application plan skipped until network CD deployment',
+                      : process.env.NETWORK_STATE_READY === 'state_missing'
+                        ? '⏭️ network state missing; application plan waits for deployment'
+                        : process.env.NETWORK_STATE_READY === 'outputs_missing'
+                          ? '⏭️ outputs missing; application plan waits for deployment'
+                          : '⚠️ state readiness not reported',
                   ]]
                 : []),
               ['Terraform plan', process.env.PLAN_STATUS],
@@ -240,8 +256,9 @@ jobs:
               .join('\n');
             const planBody = plan
               ? `<pre>${escapeHtml(truncate(plan, 20000))}</pre>`
-              : process.env.STAGING_NETWORK_STATE === 'false'
-                ? 'The application plan was skipped because the STAGING network state is missing or does not yet contain the required outputs. The CD workflow applies the network before deploying the application and refreshes the state outputs.'
+              : process.env.COMPONENT === 'application' &&
+                  process.env.NETWORK_STATE_READY !== 'true'
+                ? `The ${process.env.ENVIRONMENT} application plan was temporarily skipped because the network state or its required outputs are not ready. It will run in full after the network deployment records those outputs.`
                 : 'Plan output is unavailable because the plan did not complete.';
             const costBody = cost
               ? `<pre>${escapeHtml(truncate(cost, 10000))}</pre>`
