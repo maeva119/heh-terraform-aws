@@ -103,7 +103,28 @@ jobs:
           set -e
 
           if [ "$status" -eq 0 ]; then
-            echo "available=true" >> "$GITHUB_OUTPUT"
+            state_file=$(mktemp)
+            trap 'rm -f "$state_file"' EXIT
+            aws s3api get-object --bucket "$bucket" --key "$key" "$state_file" >/dev/null
+
+            if ! jq -e 'type == "object" and (.outputs | type == "object")' "$state_file" >/dev/null; then
+              echo "::error::STAGING network state is not valid Terraform state."
+              exit 1
+            fi
+
+            if jq -e '
+              def nonempty_string: type == "string" and length > 0;
+              def nonempty_array: type == "array" and length > 0;
+              .outputs as $outputs
+              | ($outputs.vpc_id.value | nonempty_string)
+                and ($outputs.private_subnet_ids.value | nonempty_array)
+                and ($outputs.public_subnet_ids.value | nonempty_array)
+            ' "$state_file" >/dev/null; then
+              echo "available=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "available=false" >> "$GITHUB_OUTPUT"
+              echo "::notice::STAGING network state exists but its required outputs are not available; the application plan will be skipped until the network CD deployment refreshes the state."
+            fi
           elif [[ "$error" == *"(404)"* || "$error" == *"Not Found"* || "$error" == *"NoSuchKey"* ]]; then
             echo "available=false" >> "$GITHUB_OUTPUT"
             echo "::notice::STAGING network state does not exist yet; the application plan will be skipped until the first CD deployment."
@@ -208,7 +229,7 @@ jobs:
                     'STAGING network state',
                     process.env.STAGING_NETWORK_STATE === 'true'
                       ? '✅ available'
-                      : '⏭️ not created; application plan skipped',
+                      : '⏭️ not ready; application plan skipped until network CD deployment',
                   ]]
                 : []),
               ['Terraform plan', process.env.PLAN_STATUS],
@@ -220,7 +241,7 @@ jobs:
             const planBody = plan
               ? `<pre>${escapeHtml(truncate(plan, 20000))}</pre>`
               : process.env.STAGING_NETWORK_STATE === 'false'
-                ? 'The application plan was skipped because the STAGING network state does not exist yet. The CD workflow creates the network before deploying the application.'
+                ? 'The application plan was skipped because the STAGING network state is missing or does not yet contain the required outputs. The CD workflow applies the network before deploying the application and refreshes the state outputs.'
                 : 'Plan output is unavailable because the plan did not complete.';
             const costBody = cost
               ? `<pre>${escapeHtml(truncate(cost, 10000))}</pre>`
