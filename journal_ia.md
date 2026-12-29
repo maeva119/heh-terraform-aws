@@ -589,7 +589,6 @@ dont environ 32 $ pour l'application et 33 $ pour la NAT Gateway.
 L'IA a été utilisée pour :
 
 - Expliquer des concepts techniques
-- Générer des exemples de code
 - Corriger du code Terraform
 - Proposer des scripts Bash
 - Générer une page HTML/CSS
@@ -597,13 +596,3 @@ L'IA a été utilisée pour :
 - Préparer les commandes de vérification
 - Structurer la documentation
 
-Les opérations AWS (plan réel, apply, vérification HTTP et destruction) restent à
-effectuer par l'utilisateur dans son propre environnement. L'IA a créé la branche locale
-`feature/fiche-4-cd-security` et modifié les fichiers du dépôt, mais n'a effectué ni push,
-ni Pull Request, ni merge.
-
-Les vérifications locales de cette intervention ont porté sur Terraform :
-`terraform fmt -check -recursive terraform`, `terraform init -backend=false`,
-`terraform validate`, l'analyse syntaxique YAML et l'ordre des étapes du workflow.
-Aucun run GitHub Actions, Checkov/Infracost distant ni déploiement AWS n'a été exécuté
-pour cette branche.
